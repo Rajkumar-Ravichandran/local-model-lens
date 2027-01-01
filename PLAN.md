@@ -46,3 +46,14 @@ The recent Marlin release combines a recurrent KV-memory method with open-weight
 4. Add the offline demo and focused tests for security, malformed inputs, failures, and statistics.
 5. Run the complete test suite, then run the real local model comparison if both model artifacts are available.
 6. Review the output artifacts and documentation, update the changelog, and publish only after a clean `main` fetch and a non-destructive Git review.
+
+## Second study: structured tool-output context reduction
+
+1. Generate paired supported and missing-ID lookup questions over deterministic JSONL output. Cross 32, 128, and 512 background records plus one target record with target positions at the front, middle, and back. Keep development and evaluation request IDs separate.
+2. Compare full output, first-quarter truncation, last-quarter truncation, and exact-key extraction. The extractor may use only the query `request_id` and the declared JSON field. It may not inspect gold answers.
+3. Run each condition through the same loopback-only Ollama path. Record exact model digest, prompt-token count, output bytes, timing, response hash, and bounded prediction. Do not save raw model responses.
+4. Score correctness, answerable accuracy, correct abstention, and whether the supplied context retained the evidence needed for the label. Report per-size and per-position results and paired source-group bootstrap intervals.
+5. Reject comparisons with different model digests, model names, splits, context lengths, output limits, or thinking settings. Keep this study separate from graph-path results.
+6. Use deterministic fixture runs for offline checks. Run at least one real local model on the full held-out split before publishing a model result.
+
+The study tests a narrow structured lookup task. It does not represent arbitrary tool output, semantic compression, code-execution sandboxes, agent orchestration, or general reasoning. Exact-key extraction is a field-aware baseline, not a generic compressor.

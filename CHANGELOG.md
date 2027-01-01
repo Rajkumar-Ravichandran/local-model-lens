@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- Add a separate paired study for structured tool-output reduction. Compare full JSONL, head and tail truncation, and exact-key extraction across output-size and target-position slices. Add digest-checked data, local model runs, paired scoring, offline tests, and CLI progress output. The 72-case Qwen run found 100% accuracy for full and exact-key contexts; exact-key extraction removed 99.73% of input bytes. Add run records and limitations.
 - Start LocalModelLens with a testable plan for paired local-model evaluation, bounded Ollama access, group-aware uncertainty, privacy controls, and a real on-device study.
 - Implement deterministic paired graph-path data with four path depths and four distractor levels. Validate split separation, unique paths, gold support paths, and balanced difficulty cells.
 - Add loopback-only Ollama runs, offline fixtures, paired bootstrap comparisons, per-difficulty metrics, and standalone privacy-minimized HTML reports.
