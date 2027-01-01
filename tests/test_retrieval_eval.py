@@ -133,6 +133,8 @@ def test_fixture_runs_score_and_compare_with_context_aware_abstention(tmp_path: 
     assert bm25_score["metrics"]["mean_prompt_tokens"] is None
     assert bm25_score["metrics"]["guarded_accuracy"] == 1.0
     assert bm25_score["metrics"]["guarded_correct_abstention_rate"] == 1.0
+    assert bm25_score["inference"]["temperature"] == 0.0
+    assert bm25_score["inference"]["seed"] == 20270101
     assert bm25_score["metrics"]["guard_overrides"] == 0
     assert progress[0] == (1, 36)
     assert progress[-1] == (36, 36)
@@ -287,3 +289,33 @@ def test_comparison_rejects_model_mismatch(tmp_path: Path):
     )
     with pytest.raises(InputError, match="same model name"):
         compare_retrieval_runs(dataset, first, second)
+
+
+def test_comparison_rejects_inference_seed_mismatch(tmp_path: Path):
+    dataset = retrieval_dataset(tmp_path)
+    first = run_retrieval_condition(
+        dataset, model="fixture", condition="raw", warmups=0, seed=4, fixture=True
+    )
+    second = run_retrieval_condition(
+        dataset, model="fixture", condition="bm25_top8", warmups=0, seed=5, fixture=True
+    )
+    with pytest.raises(InputError, match="different seed"):
+        compare_retrieval_runs(dataset, first, second)
+
+
+def test_comparison_keeps_compatibility_with_runs_without_sampling_fields(tmp_path: Path):
+    dataset = retrieval_dataset(tmp_path)
+    first = run_retrieval_condition(
+        dataset, model="fixture", condition="raw", warmups=0, fixture=True
+    )
+    second = run_retrieval_condition(
+        dataset, model="fixture", condition="bm25_top8", warmups=0, fixture=True
+    )
+    for run in (first, second):
+        run.pop("temperature")
+        run.pop("seed")
+
+    comparison = compare_retrieval_runs(dataset, first, second)
+
+    assert comparison["first"]["inference"]["temperature"] == 0.0
+    assert comparison["first"]["inference"]["seed"] == 20270101

@@ -63,12 +63,10 @@ def render_html(report: dict[str, Any]) -> str:
         estimate = delta["mean_delta_a_minus_b"]
         estimate_text = "not estimated" if estimate is None else f"{estimate:+.1%}"
         interval_text = (
-            "not estimated"
-            if interval is None
-            else f"[{interval[0]:+.1%}, {interval[1]:+.1%}]"
+            "not estimated" if interval is None else f"[{interval[0]:+.1%}, {interval[1]:+.1%}]"
         )
         paired_rows.append(
-            f"<tr><th scope=\"row\">{html.escape(label)}</th>"
+            f'<tr><th scope="row">{html.escape(label)}</th>'
             f"<td>{html.escape(estimate_text)}</td><td>{html.escape(interval_text)}</td>"
             f"<td>{delta['groups']}</td></tr>"
         )

@@ -393,6 +393,8 @@ def run_retrieval_condition(
     warmups: int = 1,
     max_output_tokens: int = 64,
     think: bool | None = False,
+    temperature: float = 0.0,
+    seed: int = 20270101,
     fixture: bool = False,
     progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
@@ -404,6 +406,15 @@ def run_retrieval_condition(
         raise InputError("warmups must be an integer from 0 to 10")
     if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 2048:
         raise InputError("max_output_tokens must be from 1 to 2048")
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or not 0 <= temperature <= 2
+    ):
+        raise InputError("temperature must be a finite number from 0 to 2")
+    if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+        raise InputError("seed must be an integer from 0 to 2147483647")
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
         raise InputError("model must be a non-empty name below 257 characters")
     if not fixture:
@@ -424,6 +435,8 @@ def run_retrieval_condition(
                 _retrieval_messages(case, context, complete),
                 max_output_tokens=max_output_tokens,
                 think=think,
+                temperature=temperature,
+                seed=seed,
             )
     started_at = datetime.now(UTC).isoformat()
     run_started = time.perf_counter_ns()
@@ -449,6 +462,8 @@ def run_retrieval_condition(
                     _retrieval_messages(case, context, complete),
                     max_output_tokens=max_output_tokens,
                     think=think,
+                    temperature=temperature,
+                    seed=seed,
                 )
                 content = response["content"]
                 timings = response["timings"]
@@ -508,6 +523,8 @@ def run_retrieval_condition(
         "max_output_tokens": max_output_tokens,
         "context_length": CONTEXT_LENGTH,
         "thinking_mode": "automatic" if think is None else "enabled" if think else "disabled",
+        "temperature": temperature,
+        "seed": seed,
         "case_count": len(rows),
         "rows": rows,
     }
@@ -627,6 +644,17 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
     context_length = run.get("context_length")
     if type(context_length) is not int or context_length < 1:
         raise InputError("run context length must be a positive integer")
+    temperature = run.get("temperature", 0.0)
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or not 0 <= temperature <= 2
+    ):
+        raise InputError("run temperature must be a finite number from 0 to 2")
+    seed = run.get("seed", 20270101)
+    if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+        raise InputError("run seed must be an integer from 0 to 2147483647")
 
     def group_mean(mapping: dict[str, list[bool]]) -> dict[str, float]:
         return {key: sum(values) / len(values) for key, values in mapping.items()}
@@ -640,6 +668,8 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
             "thinking_mode": run.get("thinking_mode"),
             "max_output_tokens": run.get("max_output_tokens"),
             "context_length": context_length,
+            "temperature": temperature,
+            "seed": seed,
         },
         "split": run["split"],
         "condition": run["condition"],
@@ -717,8 +747,8 @@ def compare_retrieval_runs(
         "model_digest"
     ):
         raise InputError("retrieval runs must use the same model digest")
-    for field in ("thinking_mode", "max_output_tokens", "context_length"):
-        if first.get(field) != second.get(field):
+    for field in ("thinking_mode", "max_output_tokens", "context_length", "temperature", "seed"):
+        if one["inference"].get(field) != two["inference"].get(field):
             raise InputError(f"retrieval runs have different {field}")
     if first.get("condition") == second.get("condition"):
         raise InputError("retrieval runs must use different conditions")

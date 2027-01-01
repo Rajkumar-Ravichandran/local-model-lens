@@ -110,6 +110,18 @@ retained after truncation. See the result table and paired intervals in
 The JSON and HTML artifacts are in `results/2027-01-01/query-retrieval/`. They contain generated
 data identifiers, predictions, hashes, and measurements. They do not contain prompts or user data.
 
+### Five-seed repeat study
+
+A follow-up ran `bm25_top8` at temperature `0.7` with five distinct seeds for each model. Both
+models had 49.2% mean overall accuracy, 98.3% mean positive-query accuracy, and 0% correct
+abstention before the gate. Mean pairwise answer agreement was 98.3%. The gate raised mean accuracy
+to 99.2%, but it did not correct three missed positive answers in one seed for each model. See the
+[replicate protocol](REPLICATE_RUNS.md) and [saved results and run files](../results/2027-01-01/query-retrieval-replicates/RESULTS.md).
+
+Marlin 4B is fine-tuned from Qwen 3.5 4B, so this is a comparison of related models, not independent
+model families ([model card](https://huggingface.co/SimeronAI/Marlin-4B)). Each model used its
+installed Ollama template and system prompt. The experiment did not normalize those settings.
+
 ## Run locally
 
 ```bash
@@ -147,5 +159,7 @@ does not provide model evidence.
   search.
 - `UNKNOWN` is required when a partial result does not contain a match. The retriever does not
   provide a complete negative-search certificate.
-- Results describe two model files, one runtime, generated data, and one run per model-condition.
-  They do not establish general model quality or production performance.
+- The baseline raw-versus-BM25 comparisons use one run per model-condition. The separate repeat
+  study uses five seeds per model for BM25. The two models share a Qwen 3.5 base and keep their
+  installed Ollama settings. These results do not establish general model quality or production
+  performance.
