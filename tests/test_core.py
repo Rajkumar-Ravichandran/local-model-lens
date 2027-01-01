@@ -248,6 +248,33 @@ def test_ollama_client_sends_fixed_json_request_and_hashes_only_response():
     assert "thinking" not in result
 
 
+def test_ollama_client_sends_requested_temperature_and_seed():
+    opener = FakeOpener([FakeResponse(b'{"message":{"content":"{\\"answer\\":\\"x\\"}"}}')])
+    with patch("local_model_lens.core.urllib.request.build_opener", return_value=opener):
+        ollama_chat(
+            "http://127.0.0.1",
+            "model",
+            [{"role": "user", "content": "synthetic"}],
+            temperature=0.7,
+            seed=9,
+        )
+    options = json.loads(opener.calls[0][0].data)["options"]
+    assert options["temperature"] == 0.7
+    assert options["seed"] == 9
+
+
+@pytest.mark.parametrize("temperature", [-0.01, 2.01, float("nan"), True])
+def test_ollama_client_rejects_invalid_temperature(temperature):
+    with pytest.raises(InputError, match="temperature"):
+        ollama_chat("http://127.0.0.1", "model", [], temperature=temperature)
+
+
+@pytest.mark.parametrize("seed", [-1, 2**31, True])
+def test_ollama_client_rejects_invalid_seed(seed):
+    with pytest.raises(InputError, match="seed"):
+        ollama_chat("http://127.0.0.1", "model", [], seed=seed)
+
+
 def test_ollama_client_can_enable_model_thinking():
     opener = FakeOpener([FakeResponse(b'{"message":{"content":"{\\"answer\\":\\"x\\"}"}}')])
     with patch("local_model_lens.core.urllib.request.build_opener", return_value=opener):

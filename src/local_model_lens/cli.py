@@ -21,6 +21,7 @@ from .context_eval import (
 )
 from .core import compare_runs, generate_dataset, load_dataset, run_model, save_dataset, score_run
 from .errors import InputError
+from .replicates import summarize_retrieval_replicates
 from .report import render_html, write_json
 from .retrieval_eval import CONDITIONS as RETRIEVAL_CONDITIONS
 from .retrieval_eval import (
@@ -145,6 +146,10 @@ def _parser() -> argparse.ArgumentParser:
     retrieval_run.add_argument("--warmups", type=int, default=1)
     retrieval_run.add_argument("--max-output-tokens", type=int, default=64)
     retrieval_run.add_argument(
+        "--temperature", type=float, default=0.0, help="sampling temperature from 0 to 2"
+    )
+    retrieval_run.add_argument("--seed", type=int, default=20270101, help="Ollama model seed")
+    retrieval_run.add_argument(
         "--think-mode", choices=("automatic", "enabled", "disabled"), default="disabled"
     )
     retrieval_run.add_argument("--fixture", action="store_true")
@@ -162,6 +167,22 @@ def _parser() -> argparse.ArgumentParser:
     retrieval_compare.add_argument("--seed", type=int, default=42)
     retrieval_compare.add_argument("--json-out", type=Path, required=True)
     retrieval_compare.add_argument("--html-out", type=Path, required=True)
+    retrieval_replicates = commands.add_parser(
+        "retrieval-replicates", help="summarize repeated seeded runs of one retrieval condition"
+    )
+    retrieval_replicates.add_argument("--data", type=Path, required=True)
+    retrieval_replicates.add_argument(
+        "--run",
+        dest="run_paths",
+        type=Path,
+        action="append",
+        required=True,
+        metavar="RUN_JSON",
+        help="run file; repeat this option for each seed",
+    )
+    retrieval_replicates.add_argument("--bootstrap-seed", type=int, default=42)
+    retrieval_replicates.add_argument("--draws", type=int, default=4000)
+    retrieval_replicates.add_argument("--out", type=Path, required=True)
     return parser
 
 
@@ -401,6 +422,8 @@ def main(argv: list[str] | None = None) -> int:
                 warmups=args.warmups,
                 max_output_tokens=args.max_output_tokens,
                 think={"automatic": None, "enabled": True, "disabled": False}[args.think_mode],
+                temperature=args.temperature,
+                seed=args.seed,
                 fixture=args.fixture,
                 progress=lambda completed, count: (
                     print(
@@ -439,6 +462,24 @@ def main(argv: list[str] | None = None) -> int:
             )
             write_json(args.out, summary)
             print(json.dumps(summary["metrics"], sort_keys=True))
+            return 0
+        if args.command == "retrieval-replicates":
+            dataset = load_retrieval_dataset(args.data)
+            runs = [_load_run(path) for path in args.run_paths]
+            _check_output(
+                args.out,
+                [
+                    *args.run_paths,
+                    args.data / "inputs.json",
+                    args.data / "gold.json",
+                    args.data / "manifest.json",
+                ],
+            )
+            report = summarize_retrieval_replicates(
+                dataset, runs, bootstrap_seed=args.bootstrap_seed, draws=args.draws
+            )
+            write_json(args.out, report)
+            print(json.dumps({"runs": report["run_count"], "out": str(args.out)}, sort_keys=True))
             return 0
         if args.command == "retrieval-compare":
             dataset = load_retrieval_dataset(args.data)

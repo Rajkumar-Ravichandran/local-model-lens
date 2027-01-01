@@ -126,8 +126,11 @@ answers to `UNKNOWN`. This is one synthetic study, not a general safety result. 
 model behavior beside gated metrics and state what the gate does not cover.
 Read the [protocol, commands, and limits](docs/QUERY_AWARE_RETRIEVAL.md), the
 [measured results](results/2027-01-01/query-retrieval/RESULTS.md), or open the
-[Qwen comparison](results/2027-01-01/query-retrieval/comparison.html) and
-[Marlin comparison](results/2027-01-01/query-retrieval/marlin-comparison.html).
+[Qwen comparison](results/2027-01-01/query-retrieval/comparison.html),
+[Marlin comparison](results/2027-01-01/query-retrieval/marlin-comparison.html), or the
+[five-seed repeat study](results/2027-01-01/query-retrieval-replicates/RESULTS.md).
+The retrieval runner records temperature and seed. For stochastic runs, use distinct seeds and
+summarize repeat variability with [the replicate protocol](docs/REPLICATE_RUNS.md).
 
 ## Measured local result
 

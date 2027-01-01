@@ -482,6 +482,8 @@ def ollama_chat(
     timeout_seconds: float = 120.0,
     max_output_tokens: int = 128,
     think: bool | None = False,
+    temperature: float = 0.0,
+    seed: int = 20270101,
 ) -> dict[str, Any]:
     base = validate_loopback_endpoint(endpoint)
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
@@ -492,6 +494,15 @@ def ollama_chat(
         raise InputError("max_output_tokens must be from 1 to 2048")
     if think is not None and type(think) is not bool:
         raise InputError("think must be true, false, or automatic")
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or not 0 <= temperature <= 2
+    ):
+        raise InputError("temperature must be a finite number from 0 to 2")
+    if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+        raise InputError("seed must be an integer from 0 to 2147483647")
     payload = {
         "model": model,
         "messages": messages,
@@ -499,8 +510,8 @@ def ollama_chat(
         "format": "json",
         "keep_alive": "30m",
         "options": {
-            "temperature": 0,
-            "seed": 20270101,
+            "temperature": temperature,
+            "seed": seed,
             "num_predict": max_output_tokens,
             "num_ctx": CONTEXT_LENGTH,
         },
