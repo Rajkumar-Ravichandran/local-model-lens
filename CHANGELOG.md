@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- Add a deterministic partial-context gate for explicit `NOT_FOUND` claims. Report raw model behavior separately from gated results; on the saved Qwen run, the gate changed 36 unsafe absence claims to `UNKNOWN` and raised gated abstention from 0% to 100% for that generated set. Add paired gated metrics and update the HTML and JSON report.
 - Run the 72-case held-out retrieval study with Qwen 3.5 4B. BM25 retained every positive target and cut context bytes by 96.44%, but the model returned `NOT_FOUND` for all partial-context negative cases instead of the required `UNKNOWN`; record this safety failure and the paired results with reproducible artifacts.
 - Add a separate natural-language record-retrieval study with deterministic BM25, partial-context abstention rules, size-position slices, paired comparisons, and a local CLI workflow. The benchmark keeps retrieval evidence separate from model answer quality and documents that a partial search cannot prove absence.
 - Add a separate paired study for structured tool-output reduction. Compare full JSONL, head and tail truncation, and exact-key extraction across output-size and target-position slices. Add digest-checked data, local model runs, paired scoring, offline tests, and CLI progress output. The 72-case Qwen run found 100% accuracy for full and exact-key contexts; exact-key extraction removed 99.73% of input bytes. Add run records and limitations.

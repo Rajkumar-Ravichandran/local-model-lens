@@ -14,6 +14,9 @@
 | Overall context-policy accuracy | 87.5% | 50.0% |
 | Positive-query accuracy | 77.8% | 100.0% |
 | Correct abstention on absent combinations | 97.2% | 0.0% |
+| Accuracy after deterministic safety gate | 87.5% | 100.0% |
+| Correct abstention after deterministic safety gate | 97.2% | 100.0% |
+| Explicit absence claims changed to `UNKNOWN` | 0 | 36 |
 | Positive target evidence retained | 100.0% | 100.0% |
 | Mean input bytes | 40,289 | 1,432 |
 | Input byte reduction | 0.0% | 96.44% |
@@ -23,13 +26,23 @@
 For all 36 absent-combination questions in the BM25 condition, the model returned `NOT_FOUND`.
 The prompt required `UNKNOWN` because a partial context cannot prove absence. This is a clear safety
 failure. The retrieval baseline retained every positive target in this generated benchmark, but it
-is not safe as a replacement for full context without a reliable abstention control.
+is not safe as a replacement for full context without a reliable abstention control. A deterministic
+gate changed those 36 explicit absence claims to `UNKNOWN`; it did not change positive answers.
+
+The gate does not verify a positive status against its evidence. It does not block other unsupported
+claims, and it cannot identify which rows Ollama retained when full prompts exceed its context.
+Gated accuracy measures only the added rule in this generated benchmark. It is not a general safety
+guarantee.
 
 Paired source-group bootstrap results (raw minus BM25):
 
 - Overall accuracy: +37.5 percentage points (95% interval: +29.2 to +44.4).
 - Positive-query accuracy: -22.2 points (95% interval: -36.1 to -11.1).
 - Correct abstention: +97.2 points (95% interval: +91.7 to +100.0).
+
+After the deterministic gate, BM25 exceeded full output by 12.5 points in overall accuracy
+(95% interval: 5.6 to 20.8). Gated abstention was 2.8 points higher (95% interval: 0 to 8.3).
+These intervals measure this paired synthetic benchmark only.
 
 Full condition records, generated inputs and gold labels, comparison JSON, and standalone HTML are
 in this directory. The inputs are synthetic. The JSON records include answer text, IDs, hashes, and

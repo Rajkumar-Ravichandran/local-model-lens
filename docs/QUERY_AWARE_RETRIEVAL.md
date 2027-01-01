@@ -44,13 +44,18 @@ matching record, the expected answer is `UNKNOWN`. The model must use `NOT_FOUND
 full output is present and has no match. For a positive query, the status is answerable when the
 target record remains in the selected context.
 
-The report includes context-policy accuracy, positive-query status accuracy against full-data gold,
-safe abstention on missing records, target-evidence retention, context completeness, context bytes,
-runtime-reported prompt tokens, and size-position slices. A safe `UNKNOWN` can be correct for a
-partial context while still counting as a missed positive answer. For a positive query, evidence is
-retained when the target event ID is present. For an absent query, evidence is retained only when
-the full output is present. Comparisons resample paired source groups. Use the same model digest and
-inference settings in both runs.
+Every run also records a deterministic negative-claim gate. It changes an exact `NOT_FOUND` answer
+to `UNKNOWN` when the runner supplied only partial context. Scoring reports the raw model prediction
+and the gated result separately. The gate does not check a claimed status against a record, detect
+other unsupported text, or prove that a full source context survived Ollama truncation.
+
+The report includes raw and gated context-policy accuracy, positive-query status accuracy against
+full-data gold, safe abstention on missing records, target-evidence retention, context completeness,
+context bytes, runtime-reported prompt tokens, and size-position slices. A safe `UNKNOWN` can be
+correct for a partial context while still counting as a missed positive answer. For a positive
+query, evidence is retained when the target event ID is present. For an absent query, evidence is
+retained only when the full output is present. Comparisons resample paired source groups. Use the
+same model digest and inference settings in both runs.
 
 ## Recorded local result
 
@@ -66,13 +71,19 @@ context bytes by 96.44% and lowered the mean reported prompt count to 563 tokens
 was 50%, and safe abstention was 0%: for all 36 absent-combination questions, the model returned
 `NOT_FOUND` even though the prompt said a partial result requires `UNKNOWN`. This is a material
 failure. Retrieval preserved positive evidence but the model did not follow the partial-context
-safety rule. Do not describe BM25 as a safe drop-in replacement for full context.
+safety rule. The deterministic gate changed those 36 answers to `UNKNOWN`, raising gated accuracy
+and gated correct abstention to 100% on this dataset. It did not change any positive answer. Do not
+describe BM25 or the gate as a safe drop-in replacement for full context: the gate only blocks one
+explicit absence claim and does not verify other model output.
 
 The paired source-group bootstrap found that raw exceeded BM25 by 37.5 percentage points in overall
 accuracy (95% interval: 29.2 to 44.4), while BM25 exceeded raw by 22.2 points on positive-query
 accuracy (95% interval: 11.1 to 36.1). Raw exceeded BM25 by 97.2 points on safe abstention (95%
 interval: 91.7 to 100). These results describe one model and one generated benchmark. They show a
-useful tradeoff and a failed safety behavior; they do not establish general performance.
+useful tradeoff and a failed safety behavior; they do not establish general performance. After the
+gate, BM25 exceeded raw by 12.5 points in overall accuracy (95% interval: 5.6 to 20.8). Gated
+abstention was 2.8 points higher (95% interval: 0 to 8.3). This measures only the explicit
+`NOT_FOUND` override described above.
 
 The JSON and HTML artifacts are in `results/2027-01-01/query-retrieval/`. They contain generated
 data identifiers, predictions, hashes, and measurements. They do not contain prompts or user data.
