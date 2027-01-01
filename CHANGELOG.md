@@ -13,3 +13,4 @@
 - Reject symlinked temporary report files and malformed run records. Add tests for ambiguous-path counting and output-file safety.
 - Test Qwen 3.5 4B and Marlin 4B on the same 160 held-out cases. Qwen scored 96.25% and Marlin scored 90.63%. The paired accuracy difference was 5.63 percentage points (95% source-group bootstrap interval: 1.88 to 9.38). Marlin generated tokens faster in this single local run. The models used different quantizations, so the result does not isolate Marlin's architecture.
 - Verify the fixture and real-model paths. The local suite passes 32 tests; Ruff and compile checks pass. No GitHub Actions are configured.
+- Add paired source-group bootstrap intervals for answerable accuracy and correct abstention rate, alongside overall accuracy. Show all three differences in JSON and HTML reports.

@@ -95,7 +95,7 @@ On 2027-01-01, the same 160 held-out cases ran on Qwen 3.5 4B and Marlin 4B. The
 | Generated tokens per second | 33.37 | 44.50 |
 | Mean client time per case | 1,135 ms | 1,216 ms |
 
-Qwen accuracy was 5.63 percentage points higher. The paired 95% source-group bootstrap interval was 1.88 to 9.38 points. Marlin had higher answerable accuracy and token throughput. This is one run on one Mac. The models used different quantizations: NVFP4 and Q4_K_M. The result does not isolate Marlin's architecture or predict performance on other devices.
+Qwen total accuracy was 5.63 percentage points higher (paired 95% source-group bootstrap interval: 1.88 to 9.38 points). Its answerable accuracy was 1.25 points lower (interval: -3.75 to 0 points), while its correct abstention rate was 12.50 points higher (interval: 6.25 to 20 points). This shows why total accuracy alone can hide a trade-off between answering and abstaining. Marlin had higher token throughput. This is one run on one Mac. The models used different quantizations: NVFP4 and Q4_K_M. The result does not isolate Marlin's architecture or predict performance on other devices.
 
 Open the [standalone HTML report](results/2027-01-01/qwen-vs-marlin.html), [comparison JSON](results/2027-01-01/comparison.json), [Qwen run](results/2027-01-01/qwen35-4b-run.json), or [Marlin run](results/2027-01-01/marlin-4b-run.json). The report includes model digests, the dataset digest, per-difficulty results, and limitations. Regenerate the dataset with the documented default seed before replay.
 
