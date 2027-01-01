@@ -119,6 +119,9 @@ adds a transparent retrieval baseline to current context-reduction work such as
 truncation, and a top-eight BM25 context. Each group pairs one present incident with one absent
 combination. The model must answer `UNKNOWN` when a partial result does not show a match; only
 complete output can establish `NOT_FOUND`. It does not test embeddings or general semantic search.
+The runner also records a deterministic gate that changes an explicit `NOT_FOUND` answer to
+`UNKNOWN` when the supplied context is partial. Reports keep raw model behavior beside gated
+metrics and state what the gate does not cover.
 Read the [protocol, commands, and limits](docs/QUERY_AWARE_RETRIEVAL.md), the
 [measured results](results/2027-01-01/query-retrieval/RESULTS.md), or open the
 [comparison report](results/2027-01-01/query-retrieval/comparison.html).

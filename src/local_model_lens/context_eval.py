@@ -583,6 +583,10 @@ def render_context_html(
         "accuracy": ("Overall accuracy", True),
         "answerable_accuracy": ("Supported lookup accuracy", True),
         "correct_abstention_rate": ("Correct abstention rate", True),
+        "guarded_accuracy": ("Accuracy after safety gate", True),
+        "guarded_answerable_accuracy": ("Supported lookup accuracy after safety gate", True),
+        "guarded_correct_abstention_rate": ("Correct abstention after safety gate", True),
+        "guard_override_rate": ("Answers changed by safety gate", True),
         "evidence_retention_rate": ("Evidence retention", True),
         "context_byte_reduction": ("Context bytes removed", True),
         "mean_prompt_tokens": ("Mean prompt tokens", False),
@@ -590,6 +594,8 @@ def render_context_html(
         "mean_context_bytes": ("Mean context bytes", False),
     }
     for metric, (label, percent) in labels.items():
+        if metric not in first["metrics"] or metric not in second["metrics"]:
+            continue
         a, b = first["metrics"][metric], second["metrics"][metric]
         av = "n/a" if a is None else (f"{a:.1%}" if percent else f"{a:,.1f}")
         bv = "n/a" if b is None else (f"{b:.1%}" if percent else f"{b:,.1f}")
@@ -601,7 +607,14 @@ def render_context_html(
         ("Overall accuracy", "accuracy_delta"),
         ("Supported lookup accuracy", "answerable_accuracy_delta"),
         ("Correct abstention rate", "correct_abstention_rate_delta"),
+        ("Accuracy after safety gate", "guarded_accuracy_delta"),
+        (
+            "Correct abstention after safety gate",
+            "guarded_correct_abstention_rate_delta",
+        ),
     ):
+        if key not in report:
+            continue
         result = report[key]
         estimate = result["mean_delta_a_minus_b"]
         interval = result["ci95"]
@@ -625,6 +638,14 @@ def render_context_html(
     limits = "".join(f"<li>{html.escape(item)}</li>" for item in report["limits"])
     first_name = html.escape(first["condition"])
     second_name = html.escape(second["condition"])
+    gate_note = (
+        "<section><h2>Deterministic safety gate</h2>"
+        "<p>The report shows raw model results and results after a rule that changes only an explicit "
+        "NOT_FOUND answer to UNKNOWN when the supplied context is partial. The gate does not verify "
+        "positive claims.</p></section>"
+        if "guarded_accuracy" in first["metrics"]
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -650,6 +671,7 @@ thead th {{ color: #46556a; font-size: .92rem; }}
 <main>
 <section><h2>Conditions</h2><p><strong>{first_name}</strong> compared with <strong>{second_name}</strong>. Positive differences favor {first_name}.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">{first_name}</th><th scope="col">{second_name}</th></tr></thead><tbody>{"".join(cells)}</tbody></table></div></section>
+{gate_note}
 <section><h2>Paired differences</h2><p class="muted">Percentile bootstrap by source group. Each group keeps its supported lookup and paired missing-match check together.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">First − second</th><th scope="col">95% interval</th><th scope="col">Groups</th></tr></thead><tbody>{"".join(paired)}</tbody></table></div></section>
 <section><h2>Accuracy by output size and target position</h2><div class="table-wrap"><table><thead><tr><th scope="col">Slice</th><th scope="col">{first_name}</th><th scope="col">{second_name}</th></tr></thead><tbody>{"".join(slices)}</tbody></table></div></section>

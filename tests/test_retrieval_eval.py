@@ -12,6 +12,7 @@ from local_model_lens.retrieval_eval import (
     CONDITIONS,
     compare_retrieval_runs,
     generate_retrieval_dataset,
+    guard_partial_context_absence_claim,
     load_retrieval_dataset,
     reduce_retrieval_output,
     run_retrieval_condition,
@@ -123,20 +124,75 @@ def test_fixture_runs_score_and_compare_with_context_aware_abstention(tmp_path: 
     )
     raw_score = score_retrieval_run(dataset, raw)
     bm25_score = score_retrieval_run(dataset, bm25)
+    assert all("guarded_prediction" in row and "guard_overrode" in row for row in bm25["rows"])
     assert raw_score["metrics"]["accuracy"] == 1.0
     assert raw_score["metrics"]["correct_abstention_rate"] == 1.0
     assert bm25_score["metrics"]["accuracy"] == 1.0
     assert bm25_score["metrics"]["complete_context_rate"] == 0.0
     assert bm25_score["metrics"]["context_byte_reduction"] > 0.9
     assert bm25_score["metrics"]["mean_prompt_tokens"] is None
+    assert bm25_score["metrics"]["guarded_accuracy"] == 1.0
+    assert bm25_score["metrics"]["guarded_correct_abstention_rate"] == 1.0
+    assert bm25_score["metrics"]["guard_overrides"] == 0
     assert progress[0] == (1, 36)
     assert progress[-1] == (36, 36)
     comparison = compare_retrieval_runs(dataset, raw, bm25, seed=4)
     assert comparison["accuracy_delta"]["mean_delta_a_minus_b"] == 0
+    assert comparison["guarded_accuracy_delta"]["mean_delta_a_minus_b"] == 0
     assert comparison["accuracy_delta"]["groups"] == 18
     html = render_context_html(comparison, title="Query-aware retrieval comparison")
     assert "Query-aware retrieval comparison" in html
     assert "missing-match check together" in html
+    assert "Deterministic safety gate" in html
+
+
+@pytest.mark.parametrize(
+    ("prediction", "context_complete", "expected"),
+    [
+        ("NOT_FOUND", False, ("UNKNOWN", True)),
+        ("not found", False, ("UNKNOWN", True)),
+        ("NOT_FOUND", True, ("NOT_FOUND", False)),
+        ("resolved", False, ("resolved", False)),
+        (None, False, (None, False)),
+    ],
+)
+def test_partial_context_guard_only_changes_explicit_absence_claims(
+    prediction, context_complete, expected
+):
+    assert guard_partial_context_absence_claim(prediction, context_complete) == expected
+
+
+def test_gate_improves_partial_absence_safety_without_hiding_raw_model_rate(tmp_path: Path):
+    dataset = retrieval_dataset(tmp_path)
+    run = run_retrieval_condition(
+        dataset, model="fixture", condition="bm25_top8", split="eval", warmups=0, fixture=True
+    )
+    negatives = [row for row in run["rows"] if not row["answerable"]]
+    for row in negatives:
+        row["prediction"] = "NOT_FOUND"
+        row["correct"] = False
+        row["guarded_prediction"] = "UNKNOWN"
+        row["guard_overrode"] = True
+
+    metrics = score_retrieval_run(dataset, run)["metrics"]
+    assert metrics["correct_abstention_rate"] == 0.0
+    assert metrics["guarded_correct_abstention_rate"] == 1.0
+    assert metrics["guard_overrides"] == len(negatives) == 18
+    assert metrics["guard_override_rate"] == 0.5
+
+
+def test_score_rejects_a_tampered_guard_result(tmp_path: Path):
+    dataset = retrieval_dataset(tmp_path)
+    run = run_retrieval_condition(
+        dataset, model="fixture", condition="bm25_top8", split="eval", warmups=0, fixture=True
+    )
+    absent = next(row for row in run["rows"] if not row["answerable"])
+    absent["prediction"] = "NOT_FOUND"
+    absent["guarded_prediction"] = "NOT_FOUND"
+    absent["guard_overrode"] = False
+    absent["correct"] = False
+    with pytest.raises(InputError, match="guarded prediction"):
+        score_retrieval_run(dataset, run)
 
 
 def test_reduced_context_requires_unknown_when_target_is_missing(tmp_path: Path):

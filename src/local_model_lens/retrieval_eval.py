@@ -370,6 +370,19 @@ def _retrieval_messages(case: dict[str, Any], context: str, complete: bool) -> l
     ]
 
 
+def guard_partial_context_absence_claim(
+    prediction: str | None, context_complete: bool
+) -> tuple[str | None, bool]:
+    """Replace an unsupported explicit absence claim with UNKNOWN."""
+    if (
+        prediction is not None
+        and not context_complete
+        and normalize_answer(prediction).replace(" ", "_") == normalize_answer(NOT_FOUND)
+    ):
+        return UNKNOWN, True
+    return prediction, False
+
+
 def run_retrieval_condition(
     dataset: dict[str, Any],
     *,
@@ -447,6 +460,9 @@ def run_retrieval_condition(
         prediction, parse_error = parse_answer(content)
         if request_error:
             parse_error = "request_error"
+        guarded_prediction, guard_overrode = guard_partial_context_absence_claim(
+            prediction, complete
+        )
         rows.append(
             {
                 "case_id": case["case_id"],
@@ -455,6 +471,8 @@ def run_retrieval_condition(
                 "target_position": case["target_position"],
                 "answerable": expected["answerable"],
                 "prediction": prediction,
+                "guarded_prediction": guarded_prediction,
+                "guard_overrode": guard_overrode,
                 "parse_error": parse_error,
                 "request_error": request_error,
                 "correct": parse_error is None
@@ -520,8 +538,11 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
     grouped: dict[str, list[bool]] = defaultdict(list)
     grouped_answerable: dict[str, list[bool]] = defaultdict(list)
     grouped_missing: dict[str, list[bool]] = defaultdict(list)
+    grouped_guarded: dict[str, list[bool]] = defaultdict(list)
+    grouped_guarded_missing: dict[str, list[bool]] = defaultdict(list)
     correct = evidence = complete = source_bytes = context_bytes = 0
     answerable = missing = correct_answerable = correct_missing = 0
+    guarded_correct = guarded_correct_answerable = guarded_correct_missing = guard_overrides = 0
     prompt_counts: list[int] = []
     for row in rows:
         if not isinstance(row, dict) or row.get("case_id") not in gold:
@@ -551,6 +572,23 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
             and prediction is not None
             and normalize_answer(prediction) == normalize_answer(label["answer"])
         )
+        guarded_prediction, guard_overrode = guard_partial_context_absence_claim(
+            prediction, is_complete
+        )
+        if "guarded_prediction" in row and row["guarded_prediction"] != guarded_prediction:
+            raise InputError("run guarded prediction does not match the partial-context policy")
+        if "guard_overrode" in row and row["guard_overrode"] is not guard_overrode:
+            raise InputError("run guard override flag does not match the partial-context policy")
+        guarded_is_correct = (
+            parse_error is None
+            and guarded_prediction is not None
+            and normalize_answer(guarded_prediction) == normalize_answer(expected)
+        )
+        guarded_answers_gold = (
+            parse_error is None
+            and guarded_prediction is not None
+            and normalize_answer(guarded_prediction) == normalize_answer(label["answer"])
+        )
         if row.get("correct") is not is_correct:
             raise InputError("run correctness does not match its prediction")
         if (
@@ -564,6 +602,8 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
         ):
             raise InputError("run context metadata does not match the deterministic retrieval")
         correct += is_correct
+        guarded_correct += guarded_is_correct
+        guard_overrides += guard_overrode
         evidence += kept
         complete += is_complete
         source_bytes += row["source_bytes"]
@@ -572,10 +612,15 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
         missing += not label["answerable"]
         correct_answerable += answers_gold and label["answerable"]
         correct_missing += is_correct and not label["answerable"]
+        guarded_correct_answerable += guarded_answers_gold and label["answerable"]
+        guarded_correct_missing += guarded_is_correct and not label["answerable"]
         grouped[label["group_id"]].append(is_correct)
+        grouped_guarded[label["group_id"]].append(guarded_is_correct)
         (grouped_answerable if label["answerable"] else grouped_missing)[label["group_id"]].append(
             answers_gold if label["answerable"] else is_correct
         )
+        if not label["answerable"]:
+            grouped_guarded_missing[label["group_id"]].append(guarded_is_correct)
         if type(row.get("prompt_eval_count")) is int and row["prompt_eval_count"] >= 0:
             prompt_counts.append(row["prompt_eval_count"])
     count = len(rows)
@@ -604,6 +649,15 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
             "accuracy": correct / count,
             "answerable_accuracy": correct_answerable / answerable if answerable else None,
             "correct_abstention_rate": correct_missing / missing if missing else None,
+            "guarded_accuracy": guarded_correct / count,
+            "guarded_answerable_accuracy": (
+                guarded_correct_answerable / answerable if answerable else None
+            ),
+            "guarded_correct_abstention_rate": (
+                guarded_correct_missing / missing if missing else None
+            ),
+            "guard_overrides": guard_overrides,
+            "guard_override_rate": guard_overrides / count,
             "evidence_retention_rate": evidence / count,
             "complete_context_rate": complete / count,
             "mean_source_bytes": source_bytes / count,
@@ -622,11 +676,14 @@ def score_retrieval_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[st
         "group_accuracy": group_mean(grouped),
         "group_answerable_accuracy": group_mean(grouped_answerable),
         "group_abstention_accuracy": group_mean(grouped_missing),
+        "group_guarded_accuracy": group_mean(grouped_guarded),
+        "group_guarded_abstention_accuracy": group_mean(grouped_guarded_missing),
         "slices": _retrieval_slices(rows),
         "limits": [
             "Generated JSONL incidents do not represent arbitrary logs or production traces.",
             "BM25 is lexical retrieval. This study does not test embeddings, query rewriting, or general semantic search.",
             "A partial BM25 result cannot prove that an absent record does not exist; the protocol requires UNKNOWN when no exact match is shown in a partial context.",
+            "The deterministic safety gate changes only an explicit NOT_FOUND answer on partial context to UNKNOWN. It does not verify positive claims or protect against other unsupported answer text.",
             "Source completeness describes the text sent by the runner. Ollama can truncate requests above its configured context; reported prompt-token counts do not reveal exactly which records the model retained.",
             "One local model run is descriptive and does not establish general model quality.",
         ],
@@ -677,6 +734,14 @@ def compare_retrieval_runs(
         ),
         "correct_abstention_rate_delta": _bootstrap_delta(
             one["group_abstention_accuracy"], two["group_abstention_accuracy"], seed=seed
+        ),
+        "guarded_accuracy_delta": _bootstrap_delta(
+            one["group_guarded_accuracy"], two["group_guarded_accuracy"], seed=seed
+        ),
+        "guarded_correct_abstention_rate_delta": _bootstrap_delta(
+            one["group_guarded_abstention_accuracy"],
+            two["group_guarded_abstention_accuracy"],
+            seed=seed,
         ),
         "seed": seed,
         "limits": one["limits"],
