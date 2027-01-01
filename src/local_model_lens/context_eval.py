@@ -567,9 +567,16 @@ def compare_context_runs(
     }
 
 
-def render_context_html(report: dict[str, Any]) -> str:
+def render_context_html(
+    report: dict[str, Any], *, title: str = "Tool-output context comparison"
+) -> str:
     import html
 
+    document_title = (
+        "LocalModelLens tool-output comparison"
+        if title == "Tool-output context comparison"
+        else f"LocalModelLens {title}"
+    )
     first, second = report["first"], report["second"]
     cells = []
     labels = {
@@ -624,7 +631,7 @@ def render_context_html(report: dict[str, Any]) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>LocalModelLens tool-output comparison</title>
+<title>{html.escape(document_title)}</title>
 <style>
 :root {{ color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #172033; background: #f4f6f8; }}
 body {{ max-width: 960px; margin: 2rem auto; padding: 0 1rem; }}
@@ -639,11 +646,11 @@ thead th {{ color: #46556a; font-size: .92rem; }}
 </style>
 </head>
 <body>
-<header><h1>Tool-output context comparison</h1><p class="muted">Synthetic structured JSONL · {html.escape(report["split"])} split · same local model · {report["accuracy_delta"]["groups"]} paired groups</p></header>
+<header><h1>{html.escape(title)}</h1><p class="muted">Synthetic structured JSONL · {html.escape(report["split"])} split · same local model · {report["accuracy_delta"]["groups"]} paired groups</p></header>
 <main>
 <section><h2>Conditions</h2><p><strong>{first_name}</strong> compared with <strong>{second_name}</strong>. Positive differences favor {first_name}.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">{first_name}</th><th scope="col">{second_name}</th></tr></thead><tbody>{"".join(cells)}</tbody></table></div></section>
-<section><h2>Paired differences</h2><p class="muted">Percentile bootstrap by source group. Each group keeps its supported lookup and absent-ID question together.</p>
+<section><h2>Paired differences</h2><p class="muted">Percentile bootstrap by source group. Each group keeps its supported lookup and paired missing-match check together.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">First − second</th><th scope="col">95% interval</th><th scope="col">Groups</th></tr></thead><tbody>{"".join(paired)}</tbody></table></div></section>
 <section><h2>Accuracy by output size and target position</h2><div class="table-wrap"><table><thead><tr><th scope="col">Slice</th><th scope="col">{first_name}</th><th scope="col">{second_name}</th></tr></thead><tbody>{"".join(slices)}</tbody></table></div></section>
 <section><h2>Limits</h2><ul>{limits}</ul></section>

@@ -22,6 +22,15 @@ from .context_eval import (
 from .core import compare_runs, generate_dataset, load_dataset, run_model, save_dataset, score_run
 from .errors import InputError
 from .report import render_html, write_json
+from .retrieval_eval import CONDITIONS as RETRIEVAL_CONDITIONS
+from .retrieval_eval import (
+    compare_retrieval_runs,
+    generate_retrieval_dataset,
+    load_retrieval_dataset,
+    run_retrieval_condition,
+    save_retrieval_dataset,
+    score_retrieval_run,
+)
 
 
 def _load_run(path: Path) -> dict[str, Any]:
@@ -118,6 +127,41 @@ def _parser() -> argparse.ArgumentParser:
     context_compare.add_argument("--seed", type=int, default=42)
     context_compare.add_argument("--json-out", type=Path, required=True)
     context_compare.add_argument("--html-out", type=Path, required=True)
+    retrieval_generate = commands.add_parser(
+        "retrieval-generate", help="generate natural-language record-retrieval cases"
+    )
+    retrieval_generate.add_argument("--out", type=Path, required=True)
+    retrieval_generate.add_argument("--seed", type=int, default=20270103)
+    retrieval_generate.add_argument("--groups-per-split", type=int, default=36)
+    retrieval_generate.add_argument("--force", action="store_true")
+    retrieval_run = commands.add_parser(
+        "retrieval-run", help="run one query-aware retrieval condition on Ollama"
+    )
+    retrieval_run.add_argument("--data", type=Path, required=True)
+    retrieval_run.add_argument("--condition", choices=RETRIEVAL_CONDITIONS, required=True)
+    retrieval_run.add_argument("--model", required=True)
+    retrieval_run.add_argument("--endpoint", default="http://127.0.0.1:11434")
+    retrieval_run.add_argument("--split", choices=("dev", "eval"), default="eval")
+    retrieval_run.add_argument("--warmups", type=int, default=1)
+    retrieval_run.add_argument("--max-output-tokens", type=int, default=64)
+    retrieval_run.add_argument(
+        "--think-mode", choices=("automatic", "enabled", "disabled"), default="disabled"
+    )
+    retrieval_run.add_argument("--fixture", action="store_true")
+    retrieval_run.add_argument("--out", type=Path, required=True)
+    retrieval_score = commands.add_parser("retrieval-score", help="score one retrieval run")
+    retrieval_score.add_argument("--data", type=Path, required=True)
+    retrieval_score.add_argument("--run", dest="run_path", type=Path, required=True)
+    retrieval_score.add_argument("--out", type=Path, required=True)
+    retrieval_compare = commands.add_parser(
+        "retrieval-compare", help="compare paired query-aware retrieval conditions"
+    )
+    retrieval_compare.add_argument("--data", type=Path, required=True)
+    retrieval_compare.add_argument("--first", type=Path, required=True)
+    retrieval_compare.add_argument("--second", type=Path, required=True)
+    retrieval_compare.add_argument("--seed", type=int, default=42)
+    retrieval_compare.add_argument("--json-out", type=Path, required=True)
+    retrieval_compare.add_argument("--html-out", type=Path, required=True)
     return parser
 
 
@@ -310,6 +354,117 @@ def main(argv: list[str] | None = None) -> int:
             if temp.is_symlink() or temp.is_dir():
                 raise InputError(f"temporary HTML output must be a regular file path: {temp}")
             temp.write_text(render_context_html(report), encoding="utf-8")
+            temp.replace(args.html_out)
+            print(
+                json.dumps(
+                    {
+                        "conditions": [report["first"]["condition"], report["second"]["condition"]],
+                        "accuracy_delta": report["accuracy_delta"]["mean_delta_a_minus_b"],
+                        "json_out": str(args.json_out),
+                        "html_out": str(args.html_out),
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 0
+        if args.command == "retrieval-generate":
+            dataset = generate_retrieval_dataset(
+                seed=args.seed, groups_per_split=args.groups_per_split
+            )
+            save_retrieval_dataset(dataset, args.out, force=args.force)
+            print(
+                json.dumps(
+                    {
+                        "dataset_sha256": dataset["dataset_sha256"],
+                        "cases": len(dataset["inputs"]["cases"]),
+                        "groups_per_split": dataset["groups_per_split"],
+                        "out": str(args.out),
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 0
+        if args.command == "retrieval-run":
+            _check_output(
+                args.out,
+                [args.data / "inputs.json", args.data / "gold.json", args.data / "manifest.json"],
+            )
+            dataset = load_retrieval_dataset(args.data)
+            total = sum(row["split"] == args.split for row in dataset["inputs"]["cases"])
+            print(f"Running {args.condition}: 0/{total} cases", file=sys.stderr, flush=True)
+            result = run_retrieval_condition(
+                dataset,
+                model=args.model,
+                condition=args.condition,
+                endpoint=args.endpoint,
+                split=args.split,
+                warmups=args.warmups,
+                max_output_tokens=args.max_output_tokens,
+                think={"automatic": None, "enabled": True, "disabled": False}[args.think_mode],
+                fixture=args.fixture,
+                progress=lambda completed, count: (
+                    print(
+                        f"Running {args.condition}: {completed}/{count} cases",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if completed == count or completed % 10 == 0
+                    else None
+                ),
+            )
+            write_json(args.out, result)
+            print(
+                json.dumps(
+                    {
+                        "condition": result["condition"],
+                        "cases": result["case_count"],
+                        "out": str(args.out),
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 0
+        if args.command == "retrieval-score":
+            _check_output(
+                args.out,
+                [
+                    args.run_path,
+                    args.data / "inputs.json",
+                    args.data / "gold.json",
+                    args.data / "manifest.json",
+                ],
+            )
+            summary = score_retrieval_run(
+                load_retrieval_dataset(args.data), _load_run(args.run_path)
+            )
+            write_json(args.out, summary)
+            print(json.dumps(summary["metrics"], sort_keys=True))
+            return 0
+        if args.command == "retrieval-compare":
+            dataset = load_retrieval_dataset(args.data)
+            report = compare_retrieval_runs(
+                dataset, _load_run(args.first), _load_run(args.second), seed=args.seed
+            )
+            if args.json_out.resolve() == args.html_out.resolve():
+                raise InputError("JSON and HTML output paths must be different")
+            sources = [
+                args.first,
+                args.second,
+                args.data / "inputs.json",
+                args.data / "gold.json",
+                args.data / "manifest.json",
+            ]
+            _check_output(args.json_out, sources)
+            _check_output(args.html_out, sources)
+            write_json(args.json_out, report)
+            args.html_out.parent.mkdir(parents=True, exist_ok=True)
+            temp = args.html_out.with_name(args.html_out.name + ".tmp")
+            if temp.is_symlink() or temp.is_dir():
+                raise InputError(f"temporary HTML output must be a regular file path: {temp}")
+            temp.write_text(
+                render_context_html(report, title="Query-aware retrieval comparison"),
+                encoding="utf-8",
+            )
             temp.replace(args.html_out)
             print(
                 json.dumps(
