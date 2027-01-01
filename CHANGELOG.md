@@ -1,0 +1,15 @@
+# Changelog
+
+## 2027-01-01
+
+- Start LocalModelLens with a testable plan for paired local-model evaluation, bounded Ollama access, group-aware uncertainty, privacy controls, and a real on-device study.
+- Implement deterministic paired graph-path data with four path depths and four distractor levels. Validate split separation, unique paths, gold support paths, and balanced difficulty cells.
+- Add loopback-only Ollama runs, offline fixtures, paired bootstrap comparisons, per-difficulty metrics, and standalone privacy-minimized HTML reports.
+- A first, simpler local run showed ceiling risk. Replace it with the depth and distractor grid before publishing a model comparison. Extend tests for every slice and for question-to-graph consistency.
+- Document the Ollama model setup. Hold back model results until the full local comparison is complete.
+- Replace the first graph-depth protocol with connected dead-end branches after its local run showed easy slices at ceiling. The new version checks backtracking and missing paths.
+- Add bounded path counting to the dataset validator. Reject questions that do not match their relation sequence, ambiguous full paths, cross-split entity reuse, and unbalanced difficulty cells.
+- Add explicit thinking controls and require matched context, output-cap, and thinking settings for model comparisons. Never write Ollama thinking traces to result files.
+- Reject symlinked temporary report files and malformed run records. Add tests for ambiguous-path counting and output-file safety.
+- Test Qwen 3.5 4B and Marlin 4B on the same 160 held-out cases. Qwen scored 96.25% and Marlin scored 90.63%. The paired accuracy difference was 5.63 percentage points (95% source-group bootstrap interval: 1.88 to 9.38). Marlin generated tokens faster in this single local run. The models used different quantizations, so the result does not isolate Marlin's architecture.
+- Verify the fixture and real-model paths. The local suite passes 32 tests; Ruff and compile checks pass. No GitHub Actions are configured.
