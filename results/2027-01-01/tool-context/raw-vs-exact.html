@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>LocalModelLens tool-output comparison</title>
+<style>
+:root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #172033; background: #f4f6f8; }
+body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+header, section { background: white; border: 1px solid #d8dee8; border-radius: 12px; padding: 1.1rem; margin-bottom: 1rem; }
+h1 { margin: 0; font-size: 1.65rem; }
+.muted { color: #58677a; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .65rem .5rem; text-align: left; border-bottom: 1px solid #e1e6ed; }
+thead th { color: #46556a; font-size: .92rem; }
+@media (max-width: 620px) { body { margin: 1rem auto; } header, section { padding: .85rem; } th, td { padding: .5rem .25rem; } }
+</style>
+</head>
+<body>
+<header><h1>Tool-output context comparison</h1><p class="muted">Synthetic structured JSONL · eval split · same local model · 36 paired groups</p></header>
+<main>
+<section><h2>Conditions</h2><p><strong>raw</strong> compared with <strong>exact_key</strong>. Positive differences favor raw.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">raw</th><th scope="col">exact_key</th></tr></thead><tbody><tr><th scope="row">Overall accuracy</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">Supported lookup accuracy</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">Correct abstention rate</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">Evidence retention</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">Context bytes removed</th><td>0.0%</td><td>99.7%</td></tr><tr><th scope="row">Mean prompt tokens</th><td>9,232.9</td><td>93.7</td></tr><tr><th scope="row">At or above context setting</th><td>66.7%</td><td>0.0%</td></tr><tr><th scope="row">Mean context bytes</th><td>22,095.9</td><td>60.0</td></tr></tbody></table></div></section>
+<section><h2>Paired differences</h2><p class="muted">Percentile bootstrap by source group. Each group keeps its supported lookup and absent-ID question together.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Measure</th><th scope="col">First − second</th><th scope="col">95% interval</th><th scope="col">Groups</th></tr></thead><tbody><tr><th scope="row">Overall accuracy</th><td>+0.0%</td><td>[+0.0%, +0.0%]</td><td>36</td></tr><tr><th scope="row">Supported lookup accuracy</th><td>+0.0%</td><td>[+0.0%, +0.0%]</td><td>36</td></tr><tr><th scope="row">Correct abstention rate</th><td>+0.0%</td><td>[+0.0%, +0.0%]</td><td>36</td></tr></tbody></table></div></section>
+<section><h2>Accuracy by output size and target position</h2><div class="table-wrap"><table><thead><tr><th scope="col">Slice</th><th scope="col">raw</th><th scope="col">exact_key</th></tr></thead><tbody><tr><th scope="row">128 background rows + target / back</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">128 background rows + target / front</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">128 background rows + target / middle</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">32 background rows + target / back</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">32 background rows + target / front</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">32 background rows + target / middle</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">512 background rows + target / back</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">512 background rows + target / front</th><td>100.0%</td><td>100.0%</td></tr><tr><th scope="row">512 background rows + target / middle</th><td>100.0%</td><td>100.0%</td></tr></tbody></table></div></section>
+<section><h2>Limits</h2><ul><li>Synthetic structured JSONL lookups do not represent shell output, traces, or arbitrary documents.</li><li>Exact-key extraction assumes a known request_id field and does not test semantic retrieval.</li><li>The fixed 25% head and tail conditions are simple baselines, not optimized compressors.</li><li>One local model run is descriptive; model templates and device settings can change results.</li></ul></section>
+</main>
+<footer class="muted">Generated locally. No raw output or model response is included.</footer>
+</body>
+</html>

@@ -8,6 +8,8 @@ The first study uses synthetic directed graph paths. Each source group has one a
 
 The recent [Marlin repository](https://github.com/simeronAI/marlin) publishes open model weights and raw evaluation files. Its [paper](https://arxiv.org/abs/2612.39723) describes recurrent KV memory for looped language models. LocalModelLens takes a separate approach: compare selected models on a fixed, local evidence workload. It does not reproduce Marlin training or claim that a result proves the effect of its architecture.
 
+Agent tool-output reduction is a second current problem. [Context Mode](https://github.com/mksglu/context-mode) stores large local tool outputs and returns selected portions to the agent. Its published adoption data records 10,012 new GitHub stars from 27 November to 26 December 2026. This project tests a narrow part of that problem: whether a local model keeps exact lookup and abstention accuracy when structured JSONL tool output is reduced. It does not reproduce Context Mode or test its sandbox, storage, or agent integrations.
+
 ## Requirements
 
 - Python 3.13 or newer
@@ -82,6 +84,32 @@ uv run pytest
 ```
 
 The fixture returns the expected answers. It checks the pipeline only. It is not model evidence.
+
+## Tool-output context study
+
+This second study uses generated JSONL records. It compares full output, the first 25% of records, the last 25%, and exact `request_id` extraction. The held-out set balances 32, 128, or 512 background records plus one target record, and three target positions (front, middle, and back). Whole-record truncation keeps the ceiling of one quarter of the total rows. Every group pairs one supported lookup with one missing-ID question. The extraction rule uses only the query key, not the hidden answer.
+
+```bash
+uv run local-model-lens context-generate --out artifacts/tool-context-data --groups-per-split 36
+uv run local-model-lens context-run --data artifacts/tool-context-data --condition raw \
+  --model qwen3.5:4b --warmups 1 --out artifacts/tool-context-raw.json
+uv run local-model-lens context-run --data artifacts/tool-context-data --condition exact_key \
+  --model qwen3.5:4b --warmups 1 --out artifacts/tool-context-exact.json
+uv run local-model-lens context-compare --data artifacts/tool-context-data \
+  --first artifacts/tool-context-raw.json --second artifacts/tool-context-exact.json \
+  --json-out artifacts/tool-context-comparison.json \
+  --html-out artifacts/tool-context-comparison.html
+```
+
+Run the same model digest, split, and inference settings for both conditions. Reports show answer quality, evidence retention, context bytes, Ollama prompt tokens, context-limit saturation, size and position slices, and paired source-group intervals. All output stays local. The benchmark does not measure arbitrary logs, unstructured output, semantic retrieval, long-session behavior, or broad model quality. See [the protocol and limits](docs/TOOL_OUTPUT_CONTEXT.md).
+
+### Measured tool-output result
+
+The 72-case held-out run used Qwen 3.5 4B, model digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, NVFP4 quantization, Ollama 0.40.26, and a configured 4,096-token context. Raw output and exact-key extraction both scored 100% on this synthetic set. Exact-key extraction retained the target or the explicit no-match result in every case, reduced mean context bytes by 99.73%, and reduced mean Ollama prompt tokens from 9,232.9 to 93.7. This is no observed loss on 36 paired groups; it does not establish equivalence on other tasks or models.
+
+Head and tail truncation each removed about 74.7% of bytes but retained required evidence in 16.7% of cases. Supported-lookup accuracy was 36.1% with head truncation and 41.7% with tail truncation, versus 100% with raw output. The paired raw-minus-head accuracy difference was 31.9 percentage points (95% group-bootstrap interval 23.6 to 40.3); the raw-minus-tail difference was 29.2 points (20.8 to 37.5). Raw prompt token counts met or exceeded the 4,096-token setting in 66.7% of cases. Ollama reports prompt token counts above that setting for some cases; this benchmark does not identify which records the runtime retained.
+
+Open the [full comparison report](results/2027-01-01/tool-context/raw-vs-exact.html), or inspect the [head](results/2027-01-01/tool-context/raw-vs-head.html) and [tail](results/2027-01-01/tool-context/raw-vs-tail.html) comparisons. The complete method and recorded values are in [RESULTS.md](results/2027-01-01/tool-context/RESULTS.md). The default generated quick dataset has 18 groups per split. The saved result uses 36; reproduce it with `--groups-per-split 36`.
 
 ## Measured local result
 
