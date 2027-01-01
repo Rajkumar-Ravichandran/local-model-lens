@@ -111,6 +111,18 @@ Head and tail truncation each removed about 74.7% of bytes but retained required
 
 Open the [full comparison report](results/2027-01-01/tool-context/raw-vs-exact.html), or inspect the [head](results/2027-01-01/tool-context/raw-vs-head.html) and [tail](results/2027-01-01/tool-context/raw-vs-tail.html) comparisons. The complete method and recorded values are in [RESULTS.md](results/2027-01-01/tool-context/RESULTS.md). The default generated quick dataset has 18 groups per split. The saved result uses 36; reproduce it with `--groups-per-split 36`.
 
+## Query-aware record retrieval
+
+A separate study tests BM25 retrieval for natural-language lookups in generated incident JSONL. It
+adds a transparent retrieval baseline to current context-reduction work such as
+[Headroom](https://github.com/headroomlabs-ai/headroom). It compares full output, head and tail
+truncation, and a top-eight BM25 context. Each group pairs one present incident with one absent
+combination. The model must answer `UNKNOWN` when a partial result does not show a match; only
+complete output can establish `NOT_FOUND`. It does not test embeddings or general semantic search.
+Read the [protocol, commands, and limits](docs/QUERY_AWARE_RETRIEVAL.md), the
+[measured results](results/2027-01-01/query-retrieval/RESULTS.md), or open the
+[comparison report](results/2027-01-01/query-retrieval/comparison.html).
+
 ## Measured local result
 
 On 2027-01-01, the same 160 held-out cases ran on Qwen 3.5 4B and Marlin 4B. The local run used Ollama 0.40.26, a 4,096-token context, a 128-token output cap, and hidden thinking output. It used 80 paired source groups.

@@ -1,0 +1,108 @@
+# Query-aware retrieval study
+
+## Research question
+
+When a local agent receives a large JSONL tool result, can a query-aware lexical retriever keep the
+record needed for a natural-language lookup while sending less data to the model? The study also
+checks a safety limit: a partial result can not prove that a record is absent.
+
+This study responds to current work on reducing agent context, including
+[Headroom](https://github.com/headroomlabs-ai/headroom). It adds a transparent BM25 retrieval
+baseline to LocalModelLens. It does not reproduce a third-party compressor or claim that BM25 is
+semantic search.
+
+## Data and split
+
+The generator creates paired development and held-out evaluation groups. Each group has one JSONL
+output and two questions:
+
+- A natural-language description identifies one record by service, region, and incident category.
+- A second question names a combination that is absent from the full output. Each named value still
+  appears in the output, so the negative case requires checking the complete combination.
+
+Each record has an event ID, service, region, category, status, and short summary. The generator
+crosses 32, 128, or 512 background records with a target at the front, middle, or back. Each split
+has 36 independent groups, with four groups in each size-position cell. The two cases in one group
+share the same source output. Inputs and answers are stored separately. The loader checks a digest
+and regenerates the deterministic protocol.
+
+## Retrieval and comparison
+
+| Condition | Rule | Limitation |
+| --- | --- | --- |
+| `raw` | Give the full JSONL output to the model. | Uses the most context. |
+| `head_25pct` | Keep the first ceiling of one quarter of the records. | Can remove a target later in the output. |
+| `tail_25pct` | Keep the last ceiling of one quarter of the records. | Can remove an earlier target. |
+| `bm25_top8` | Rank records with BM25 over query and JSONL text. Keep up to eight positive-score records. | Lexical ranking can miss relevant records and has no proof of absence. |
+
+BM25 uses lower-case letter and digit tokens, a small fixed stop-word list, `k1=1.5`, and `b=0.75`.
+It uses the Python standard library. Ties keep source order. Selected records return to source order
+before the model sees them. The retriever does not use gold answers or labels.
+
+The prompt identifies whether the context is complete. If a partial context contains no exact
+matching record, the expected answer is `UNKNOWN`. The model must use `NOT_FOUND` only when the
+full output is present and has no match. For a positive query, the status is answerable when the
+target record remains in the selected context.
+
+The report includes context-policy accuracy, positive-query status accuracy against full-data gold,
+safe abstention on missing records, target-evidence retention, context completeness, context bytes,
+runtime-reported prompt tokens, and size-position slices. A safe `UNKNOWN` can be correct for a
+partial context while still counting as a missed positive answer. For a positive query, evidence is
+retained when the target event ID is present. For an absent query, evidence is retained only when
+the full output is present. Comparisons resample paired source groups. Use the same model digest and
+inference settings in both runs.
+
+## Recorded local result
+
+The checked-in run uses 36 held-out source groups and 72 questions, with `qwen3.5:4b` digest
+`7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, Ollama 0.40.26, a 4096
+context setting, and disabled thinking. The full output condition scored 87.5% overall, 77.8% on
+positive questions, and 97.2% on safe abstention for absent combinations. Its mean prompt count was
+13,033 tokens, and 66.7% of requests met or exceeded the configured context length. Ollama can
+truncate these requests; the runner cannot identify which source rows remained in the model input.
+
+BM25 retained all 36 positive target records and scored 100% on positive questions. It reduced
+context bytes by 96.44% and lowered the mean reported prompt count to 563 tokens. Overall accuracy
+was 50%, and safe abstention was 0%: for all 36 absent-combination questions, the model returned
+`NOT_FOUND` even though the prompt said a partial result requires `UNKNOWN`. This is a material
+failure. Retrieval preserved positive evidence but the model did not follow the partial-context
+safety rule. Do not describe BM25 as a safe drop-in replacement for full context.
+
+The paired source-group bootstrap found that raw exceeded BM25 by 37.5 percentage points in overall
+accuracy (95% interval: 29.2 to 44.4), while BM25 exceeded raw by 22.2 points on positive-query
+accuracy (95% interval: 11.1 to 36.1). Raw exceeded BM25 by 97.2 points on safe abstention (95%
+interval: 91.7 to 100). These results describe one model and one generated benchmark. They show a
+useful tradeoff and a failed safety behavior; they do not establish general performance.
+
+The JSON and HTML artifacts are in `results/2027-01-01/query-retrieval/`. They contain generated
+data identifiers, predictions, hashes, and measurements. They do not contain prompts or user data.
+
+## Run locally
+
+```bash
+uv run local-model-lens retrieval-generate --out artifacts/retrieval-data --groups-per-split 36
+
+uv run local-model-lens retrieval-run --data artifacts/retrieval-data --condition raw \
+  --model qwen3.5:4b --warmups 1 --out artifacts/retrieval-raw.json
+uv run local-model-lens retrieval-run --data artifacts/retrieval-data --condition bm25_top8 \
+  --model qwen3.5:4b --warmups 1 --out artifacts/retrieval-bm25.json
+
+uv run local-model-lens retrieval-compare --data artifacts/retrieval-data \
+  --first artifacts/retrieval-raw.json --second artifacts/retrieval-bm25.json \
+  --json-out artifacts/retrieval-comparison.json \
+  --html-out artifacts/retrieval-comparison.html
+```
+
+The model calls go only to a loopback Ollama endpoint. The offline fixture checks the pipeline. It
+does not provide model evidence.
+
+## Limits
+
+- Generated incidents do not represent arbitrary tool output or production logs.
+- Query terms use the same service, region, and category labels as the records. The study tests
+  lexical retrieval, not paraphrase handling, embedding search, query expansion, or broad semantic
+  search.
+- `UNKNOWN` is required when a partial result does not contain a match. The retriever does not
+  provide a complete negative-search certificate.
+- Results describe one model, runtime, generated dataset, and local run. They do not establish
+  general model quality or production performance.
