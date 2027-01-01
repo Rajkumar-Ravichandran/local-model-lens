@@ -85,6 +85,28 @@ gate, BM25 exceeded raw by 12.5 points in overall accuracy (95% interval: 5.6 to
 abstention was 2.8 points higher (95% interval: 0 to 8.3). This measures only the explicit
 `NOT_FOUND` override described above.
 
+### Marlin 4B replication
+
+The same held-out data and inference settings were also run with
+`hf.co/SimeronAI/Marlin-4B:latest`, digest
+`241dbdba3e0660833e986d987d062642b77ffc0ef1d484a0666b35b4cd9fa06e`, quantization Q4_K_M,
+Ollama 0.40.26, context setting 4096, output cap 64, and thinking disabled. The run used one
+warm-up. Results were 31.9% overall and 30.6% on positive queries with full context. BM25 scored
+100% on positive queries and 0% on correct abstention, with 50.0% overall accuracy. It reduced
+input bytes by 96.44% and used a mean of 563 prompt tokens. The gate changed all 36 `NOT_FOUND`
+answers on absent combinations to `UNKNOWN`; gated accuracy was 100% on this generated set.
+
+The saved Ollama metadata labels the model family `qwen35`, while the requested model tag is the
+Marlin 4B tag above. The report preserves the tag and digest and does not treat the family label as
+independent confirmation of model identity.
+
+This replication does not show that one model is generally better. The two model files and
+quantizations differ, and each model-condition ran once. The group bootstrap describes
+case-sampling sensitivity, not run-to-run variation. The full-output Qwen requests often met or exceeded the
+configured context, while Marlin requests did not. The runner cannot determine which rows Ollama
+retained after truncation. See the result table and paired intervals in
+[`RESULTS.md`](../results/2027-01-01/query-retrieval/RESULTS.md).
+
 The JSON and HTML artifacts are in `results/2027-01-01/query-retrieval/`. They contain generated
 data identifiers, predictions, hashes, and measurements. They do not contain prompts or user data.
 
@@ -102,6 +124,16 @@ uv run local-model-lens retrieval-compare --data artifacts/retrieval-data \
   --first artifacts/retrieval-raw.json --second artifacts/retrieval-bm25.json \
   --json-out artifacts/retrieval-comparison.json \
   --html-out artifacts/retrieval-comparison.html
+
+uv run local-model-lens retrieval-run --data artifacts/retrieval-data --condition raw \
+  --model hf.co/SimeronAI/Marlin-4B:latest --warmups 1 --max-output-tokens 64 \
+  --think-mode disabled --out artifacts/marlin-raw.json
+uv run local-model-lens retrieval-run --data artifacts/retrieval-data --condition bm25_top8 \
+  --model hf.co/SimeronAI/Marlin-4B:latest --warmups 1 --max-output-tokens 64 \
+  --think-mode disabled --out artifacts/marlin-bm25.json
+uv run local-model-lens retrieval-compare --data artifacts/retrieval-data \
+  --first artifacts/marlin-raw.json --second artifacts/marlin-bm25.json \
+  --json-out artifacts/marlin-comparison.json --html-out artifacts/marlin-comparison.html
 ```
 
 The model calls go only to a loopback Ollama endpoint. The offline fixture checks the pipeline. It
@@ -115,5 +147,5 @@ does not provide model evidence.
   search.
 - `UNKNOWN` is required when a partial result does not contain a match. The retriever does not
   provide a complete negative-search certificate.
-- Results describe one model, runtime, generated dataset, and local run. They do not establish
-  general model quality or production performance.
+- Results describe two model files, one runtime, generated data, and one run per model-condition.
+  They do not establish general model quality or production performance.
