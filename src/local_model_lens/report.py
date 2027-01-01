@@ -52,13 +52,26 @@ def render_html(report: dict[str, Any]) -> str:
             )
             cells.append(f"<td>{html.escape(shown)}</td>")
         rows.append(f'<tr><th scope="row">{html.escape(title)}</th>{"".join(cells)}</tr>')
-    delta = report["accuracy_delta"]
-    interval = delta["ci95"]
-    delta_text = (
-        "Not estimated: fewer than 10 paired source groups."
-        if interval is None
-        else f"Mean paired accuracy difference: {delta['mean_delta_a_minus_b']:.1%}; 95% group-bootstrap interval {interval[0]:.1%} to {interval[1]:.1%}."
-    )
+    paired_rows = []
+    for label, key in (
+        ("Overall accuracy", "accuracy_delta"),
+        ("Answerable accuracy", "answerable_accuracy_delta"),
+        ("Correct abstention rate", "correct_abstention_rate_delta"),
+    ):
+        delta = report[key]
+        interval = delta["ci95"]
+        estimate = delta["mean_delta_a_minus_b"]
+        estimate_text = "not estimated" if estimate is None else f"{estimate:+.1%}"
+        interval_text = (
+            "not estimated"
+            if interval is None
+            else f"[{interval[0]:+.1%}, {interval[1]:+.1%}]"
+        )
+        paired_rows.append(
+            f"<tr><th scope=\"row\">{html.escape(label)}</th>"
+            f"<td>{html.escape(estimate_text)}</td><td>{html.escape(interval_text)}</td>"
+            f"<td>{delta['groups']}</td></tr>"
+        )
     limits = "".join(f"<li>{html.escape(item)}</li>" for item in report["limits"])
     runtime_rows = []
     for label, summary in zip(labels, (first, second), strict=True):
@@ -105,9 +118,9 @@ thead th {{ color: #46556a; font-size: .9rem; }} code {{ overflow-wrap: anywhere
 @media(max-width:620px) {{ body {{ margin: 1rem auto; }} section, header {{ padding: .9rem; }} th, td {{ padding: .55rem .25rem; }} }}
 </style>
 <body>
-<header><h1>Local model comparison</h1><div class="subtle">Synthetic graph-path task · {html.escape(report["split"])} split · {delta["groups"]} paired source groups</div></header>
+<header><h1>Local model comparison</h1><div class="subtle">Synthetic graph-path task · {html.escape(report["split"])} split · {report["accuracy_delta"]["groups"]} paired source groups</div></header>
 <section><h2>Models</h2><p><strong>A:</strong> {html.escape(labels[0])}</p><p><strong>B:</strong> {html.escape(labels[1])}</p><p class="subtle">{html.escape(inference_text)}</p><p class="subtle">Dataset SHA-256: <code>{html.escape(report["dataset_sha256"])}</code></p></section>
-<section><h2>Results</h2><div style="overflow-x:auto"><table><thead><tr><th scope="col">Measure</th><th scope="col">Model A</th><th scope="col">Model B</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div><p>{html.escape(delta_text)}</p><p class="subtle">The interval resamples source groups. It is not a per-question interval.</p></section>
+<section><h2>Results</h2><div style="overflow-x:auto"><table><thead><tr><th scope="col">Measure</th><th scope="col">Model A</th><th scope="col">Model B</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div><h3>Paired difference: Model A − Model B</h3><div style="overflow-x:auto"><table><thead><tr><th scope="col">Measure</th><th scope="col">Mean difference</th><th scope="col">95% group-bootstrap interval</th><th scope="col">Groups</th></tr></thead><tbody>{"".join(paired_rows)}</tbody></table></div><p class="subtle">Each interval resamples whole source groups. It is not a per-question interval. A positive difference favors Model A.</p></section>
 <section><h2>Answerable accuracy by difficulty</h2><p class="subtle">Each slice varies chain depth and connected dead-end branches. Small per-slice samples are descriptive.</p><div style="overflow-x:auto"><table><thead><tr><th scope="col">Slice</th><th scope="col">Cases per run</th><th scope="col">Model A</th><th scope="col">Model B</th></tr></thead><tbody>{"".join(slice_rows)}</tbody></table></div></section>
 <section><h2>Runtime identity</h2><div style="overflow-x:auto"><table><thead><tr><th scope="col">Model</th><th scope="col">Quantization</th><th scope="col">Digest</th><th scope="col">Reported loaded VRAM</th></tr></thead><tbody>{"".join(runtime_rows)}</tbody></table></div><p class="subtle">A missing value means Ollama did not report it. A model file size is not a measurement of peak system memory.</p></section>
 <section><h2>Limits</h2><ul>{limits}</ul></section>

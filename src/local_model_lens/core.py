@@ -854,6 +854,8 @@ def score_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
     ):
         raise InputError("run must contain one result for every case in its split")
     group_values: dict[str, list[float]] = defaultdict(list)
+    answerable_group_values: dict[str, list[float]] = defaultdict(list)
+    abstention_group_values: dict[str, list[float]] = defaultdict(list)
     slice_values: dict[tuple[int, int], list[tuple[bool, bool]]] = defaultdict(list)
     input_by_id = {row["case_id"]: row for row in dataset["inputs"]["cases"]}
     correct = 0
@@ -886,6 +888,10 @@ def score_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
             answerable_correct += is_correct
         invalid += row.get("parse_error") is not None
         group_values[gold["group_id"]].append(float(is_correct))
+        metric_groups = (
+            answerable_group_values if gold["answer"] != ABSTAIN else abstention_group_values
+        )
+        metric_groups[gold["group_id"]].append(float(is_correct))
         input_row = input_by_id[row["case_id"]]
         slice_values[(input_row["chain_depth"], input_row["decoy_paths"])].append(
             (gold["answer"] != ABSTAIN, is_correct)
@@ -970,6 +976,14 @@ def score_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
         "group_accuracy": {
             key: sum(values) / len(values) for key, values in sorted(group_values.items())
         },
+        "group_answerable_accuracy": {
+            key: sum(values) / len(values)
+            for key, values in sorted(answerable_group_values.items())
+        },
+        "group_correct_abstention_rate": {
+            key: sum(values) / len(values)
+            for key, values in sorted(abstention_group_values.items())
+        },
     }
 
 
@@ -998,6 +1012,14 @@ def compare_runs(
         "first": a,
         "second": b,
         "accuracy_delta": _bootstrap_delta(a["group_accuracy"], b["group_accuracy"], seed=seed),
+        "answerable_accuracy_delta": _bootstrap_delta(
+            a["group_answerable_accuracy"], b["group_answerable_accuracy"], seed=seed
+        ),
+        "correct_abstention_rate_delta": _bootstrap_delta(
+            a["group_correct_abstention_rate"],
+            b["group_correct_abstention_rate"],
+            seed=seed,
+        ),
         "limits": [
             "This synthetic evidence task does not establish general reasoning or factuality.",
             "A single local-device run is descriptive and does not establish performance on other hardware.",

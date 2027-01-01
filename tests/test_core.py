@@ -9,6 +9,7 @@ import pytest
 
 from local_model_lens.core import (
     ABSTAIN,
+    _bootstrap_delta,
     _follow_relations,
     _NoRedirect,
     compare_runs,
@@ -332,11 +333,33 @@ def test_comparison_pairs_groups_and_deterministically_bootstraps(tmp_path: Path
     dataset = small_dataset(tmp_path)
     run_a = run_model(dataset, model="perfect", split="eval", fixture=True, warmups=0)
     run_b = run_model(dataset, model="baseline", split="eval", fixture=True, warmups=0)
+    gold_by_id = {row["case_id"]: row for row in dataset["gold"]["cases"]}
+    for row in run_b["rows"]:
+        gold = gold_by_id[row["case_id"]]
+        group_index = int(gold["group_id"].rsplit("-", 1)[1])
+        if gold["answer"] == ABSTAIN and group_index % 2:
+            row["prediction"] = "wrong-target"
+        elif gold["answer"] != ABSTAIN and group_index % 2 == 0:
+            row["prediction"] = ABSTAIN
     report = compare_runs(dataset, run_a, run_b, seed=3)
     again = compare_runs(dataset, run_a, run_b, seed=3)
     assert report == again
     assert report["accuracy_delta"]["groups"] == 16
-    assert report["accuracy_delta"]["ci95"] == [0.0, 0.0]
+    assert report["accuracy_delta"]["mean_delta_a_minus_b"] == 0.5
+    assert report["answerable_accuracy_delta"]["mean_delta_a_minus_b"] == 0.5
+    assert report["correct_abstention_rate_delta"]["mean_delta_a_minus_b"] == 0.5
+    assert report["accuracy_delta"]["ci95"] == [0.5, 0.5]
+    for metric in ("answerable_accuracy_delta", "correct_abstention_rate_delta"):
+        low, high = report[metric]["ci95"]
+        assert low < 0.5 < high
+
+
+def test_bootstrap_does_not_report_an_interval_for_too_few_paired_groups():
+    values = {f"group-{index}": 1.0 for index in range(9)}
+    result = _bootstrap_delta(values, values, seed=3)
+    assert result["groups"] == 9
+    assert result["ci95"] is None
+    assert result["reason"] == "fewer than 10 paired source groups"
 
 
 def test_comparison_rejects_different_dataset_digests(tmp_path: Path):
@@ -362,10 +385,21 @@ def test_report_escapes_model_names_and_uses_no_external_assets(tmp_path: Path):
         dataset, model="<script>alert(1)</script>", split="eval", fixture=True, warmups=0
     )
     run_b = run_model(dataset, model="safe", split="eval", fixture=True, warmups=0)
-    page = render_html(compare_runs(dataset, run_a, run_b))
+    report = compare_runs(dataset, run_a, run_b)
+    for key in (
+        "accuracy_delta",
+        "answerable_accuracy_delta",
+        "correct_abstention_rate_delta",
+    ):
+        report[key].update(ci95=None, mean_delta_a_minus_b=None, groups=9)
+    page = render_html(report)
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "<script>alert(1)</script>" not in page
     assert "default-src 'none'" in page
+    assert "Answerable accuracy" in page
+    assert "Correct abstention rate" in page
+    assert "group-bootstrap interval" in page
+    assert page.count("not estimated") >= 6
     assert "https://" not in page
 
 
