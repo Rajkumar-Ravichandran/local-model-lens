@@ -688,6 +688,8 @@ def run_model(
     warmups: int = 2,
     max_output_tokens: int = 128,
     think: bool | None = False,
+    temperature: float = 0.0,
+    seed: int = 20270101,
     fixture: bool = False,
 ) -> dict[str, Any]:
     if split not in ("dev", "eval"):
@@ -700,6 +702,15 @@ def run_model(
         raise InputError("max_output_tokens must be from 1 to 2048")
     if think is not None and type(think) is not bool:
         raise InputError("think must be true, false, or automatic")
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or not 0 <= temperature <= 2
+    ):
+        raise InputError("temperature must be a finite number from 0 to 2")
+    if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+        raise InputError("seed must be an integer from 0 to 2147483647")
     if not fixture:
         endpoint = validate_loopback_endpoint(endpoint)
         metadata = ollama_metadata(endpoint, model)
@@ -725,6 +736,8 @@ def run_model(
                 make_prompt(warmup_case),
                 max_output_tokens=max_output_tokens,
                 think=think,
+                temperature=temperature,
+                seed=seed,
             )
     started_at = datetime.now(UTC).isoformat()
     run_started_ns = time.perf_counter_ns()
@@ -745,6 +758,8 @@ def run_model(
                     make_prompt(case),
                     max_output_tokens=max_output_tokens,
                     think=think,
+                    temperature=temperature,
+                    seed=seed,
                 )
                 content = response["content"]
                 timings = response["timings"]
@@ -803,6 +818,8 @@ def run_model(
         "warmups": warmups,
         "max_output_tokens": max_output_tokens,
         "context_length": CONTEXT_LENGTH,
+        "temperature": temperature,
+        "seed": seed,
         "thinking_mode": "automatic" if think is None else "enabled" if think else "disabled",
         "case_count": len(rows),
         "rows": rows,
@@ -853,6 +870,21 @@ def score_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
         raise InputError("run split must be dev or eval")
     if run.get("dataset_sha256") != dataset.get("dataset_sha256"):
         raise InputError("run dataset digest does not match the dataset")
+    temperature = run.get("temperature", 0.0)
+    if temperature is None:
+        temperature = 0.0
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or not 0 <= temperature <= 2
+    ):
+        raise InputError("run temperature must be a finite number from 0 to 2")
+    inference_seed = run.get("seed", 20270101)
+    if inference_seed is None:
+        inference_seed = 20270101
+    if type(inference_seed) is not int or not 0 <= inference_seed <= 2**31 - 1:
+        raise InputError("run seed must be an integer from 0 to 2147483647")
     gold_by_id = {row["case_id"]: row for row in dataset["gold"]["cases"]}
     expected = {
         row["case_id"] for row in dataset["inputs"]["cases"] if row["split"] == run.get("split")
@@ -974,13 +1006,17 @@ def score_run(dataset: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
         "protocol": PROTOCOL,
         "dataset_sha256": dataset["dataset_sha256"],
         "model": run["model"],
+        "split": run["split"],
         "backend": run["backend"],
         "runtime": run.get("runtime", {}),
         "memory": run.get("memory"),
         "inference": {
             "thinking_mode": run.get("thinking_mode", "automatic"),
+            "warmups": run.get("warmups", 2),
             "max_output_tokens": run.get("max_output_tokens"),
             "context_length": run.get("context_length", CONTEXT_LENGTH),
+            "temperature": temperature,
+            "seed": inference_seed,
         },
         "metrics": metrics,
         "slices": slices,
@@ -1008,13 +1044,20 @@ def compare_runs(
         raise InputError("comparison runs must use the same dataset digest")
     if first.get("split") != second.get("split"):
         raise InputError("comparison runs must use the same split")
-    for setting in ("thinking_mode", "max_output_tokens", "context_length"):
-        if first.get(setting) != second.get(setting):
+    a = score_run(dataset, first)
+    b = score_run(dataset, second)
+    for setting in (
+        "thinking_mode",
+        "warmups",
+        "max_output_tokens",
+        "context_length",
+        "temperature",
+        "seed",
+    ):
+        if a["inference"].get(setting) != b["inference"].get(setting):
             raise InputError(
                 f"comparison runs must use the same {setting.replace('_', ' ')} setting"
             )
-    a = score_run(dataset, first)
-    b = score_run(dataset, second)
     return {
         "schema_version": 1,
         "protocol": PROTOCOL,
