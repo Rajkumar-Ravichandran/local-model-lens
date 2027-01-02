@@ -21,7 +21,7 @@ from .context_eval import (
 )
 from .core import compare_runs, generate_dataset, load_dataset, run_model, save_dataset, score_run
 from .errors import InputError
-from .replicates import summarize_retrieval_replicates
+from .replicates import summarize_graph_replicates, summarize_retrieval_replicates
 from .report import render_html, write_json
 from .retrieval_eval import CONDITIONS as RETRIEVAL_CONDITIONS
 from .retrieval_eval import (
@@ -75,6 +75,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=("dev", "eval"), default="eval")
     run.add_argument("--warmups", type=int, default=2)
     run.add_argument("--max-output-tokens", type=int, default=128)
+    run.add_argument("--temperature", type=float, default=0.0)
+    run.add_argument("--seed", type=int, default=20270101)
     run.add_argument(
         "--think-mode", choices=("automatic", "enabled", "disabled"), default="disabled"
     )
@@ -82,6 +84,22 @@ def _parser() -> argparse.ArgumentParser:
         "--fixture", action="store_true", help="use the exact-answer offline test backend"
     )
     run.add_argument("--out", type=Path, required=True)
+    run_replicates = commands.add_parser(
+        "run-replicates", help="summarize repeated seeded graph benchmark runs"
+    )
+    run_replicates.add_argument("--data", type=Path, required=True)
+    run_replicates.add_argument(
+        "--run",
+        dest="run_paths",
+        type=Path,
+        action="append",
+        required=True,
+        metavar="RUN_JSON",
+        help="run file; repeat this option for each seed",
+    )
+    run_replicates.add_argument("--bootstrap-seed", type=int, default=42)
+    run_replicates.add_argument("--draws", type=int, default=4000)
+    run_replicates.add_argument("--out", type=Path, required=True)
     score = commands.add_parser("score", help="score one complete run")
     score.add_argument("--data", type=Path, required=True)
     score.add_argument("--run", dest="run_path", type=Path, required=True)
@@ -217,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
                 warmups=args.warmups,
                 max_output_tokens=args.max_output_tokens,
                 think={"automatic": None, "enabled": True, "disabled": False}[args.think_mode],
+                temperature=args.temperature,
+                seed=args.seed,
                 fixture=args.fixture,
             )
             summary = score_run(dataset, result)
@@ -232,6 +252,24 @@ def main(argv: list[str] | None = None) -> int:
                     sort_keys=True,
                 )
             )
+            return 0
+        if args.command == "run-replicates":
+            dataset = load_dataset(args.data)
+            runs = [_load_run(path) for path in args.run_paths]
+            _check_output(
+                args.out,
+                [
+                    *args.run_paths,
+                    args.data / "inputs.json",
+                    args.data / "gold.json",
+                    args.data / "manifest.json",
+                ],
+            )
+            report = summarize_graph_replicates(
+                dataset, runs, bootstrap_seed=args.bootstrap_seed, draws=args.draws
+            )
+            write_json(args.out, report)
+            print(json.dumps({"runs": report["run_count"], "out": str(args.out)}, sort_keys=True))
             return 0
         if args.command == "score":
             _check_output(

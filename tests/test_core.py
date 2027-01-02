@@ -64,6 +64,36 @@ def test_generated_difficulty_grid_is_balanced_and_scoring_reports_every_cell(tm
     assert all(item["correct_abstention_rate"] == 1.0 for item in summary["slices"].values())
 
 
+def test_graph_run_records_explicit_temperature_and_seed(tmp_path: Path):
+    dataset = small_dataset(tmp_path)
+    run = run_model(
+        dataset,
+        model="fixture",
+        split="eval",
+        fixture=True,
+        warmups=0,
+        temperature=0.7,
+        seed=9,
+    )
+    assert run["temperature"] == 0.7
+    assert run["seed"] == 9
+    scored = score_run(dataset, run)
+    assert scored["inference"]["temperature"] == 0.7
+    assert scored["inference"]["seed"] == 9
+
+
+@pytest.mark.parametrize("temperature", [-0.01, 2.01, float("nan"), True])
+def test_graph_run_rejects_invalid_temperature(tmp_path: Path, temperature):
+    with pytest.raises(InputError, match="temperature"):
+        run_model(small_dataset(tmp_path), model="fixture", fixture=True, temperature=temperature)
+
+
+@pytest.mark.parametrize("seed", [-1, 2**31, True])
+def test_graph_run_rejects_invalid_seed(tmp_path: Path, seed):
+    with pytest.raises(InputError, match="seed"):
+        run_model(small_dataset(tmp_path), model="fixture", fixture=True, seed=seed)
+
+
 def test_dataset_loader_rejects_modified_gold_and_duplicate_ids(tmp_path: Path):
     dataset = generate_dataset(seed=2, groups_per_split=16)
     out = tmp_path / "data"
@@ -406,6 +436,22 @@ def test_comparison_rejects_different_thinking_modes(tmp_path: Path):
         compare_runs(dataset, run_a, run_b)
 
 
+@pytest.mark.parametrize(
+    ("temperature", "seed", "message"),
+    [(0.7, 20270101, "same temperature"), (0.0, 9, "same seed")],
+)
+def test_comparison_rejects_different_sampling_settings(
+    tmp_path: Path, temperature: float, seed: int, message: str
+):
+    dataset = small_dataset(tmp_path)
+    run_a = run_model(dataset, model="a", fixture=True, warmups=0)
+    run_b = run_model(
+        dataset, model="b", fixture=True, warmups=0, temperature=temperature, seed=seed
+    )
+    with pytest.raises(InputError, match=message):
+        compare_runs(dataset, run_a, run_b)
+
+
 def test_report_escapes_model_names_and_uses_no_external_assets(tmp_path: Path):
     dataset = small_dataset(tmp_path)
     run_a = run_model(
@@ -426,6 +472,8 @@ def test_report_escapes_model_names_and_uses_no_external_assets(tmp_path: Path):
     assert "Answerable accuracy" in page
     assert "Correct abstention rate" in page
     assert "group-bootstrap interval" in page
+    assert "temperature: 0.0" in page
+    assert "seed: 20270101" in page
     assert page.count("not estimated") >= 6
     assert "https://" not in page
 
@@ -455,8 +503,17 @@ def test_failed_local_requests_remain_visible_without_retry(tmp_path: Path):
             "local_model_lens.core.ollama_chat", side_effect=InputError("connection failed")
         ) as chat,
     ):
-        result = run_model(dataset, model="local", split="eval", warmups=0)
+        result = run_model(
+            dataset,
+            model="local",
+            split="eval",
+            warmups=0,
+            temperature=0.7,
+            seed=9,
+        )
     assert chat.call_count == 32
+    assert all(call.kwargs["temperature"] == 0.7 for call in chat.call_args_list)
+    assert all(call.kwargs["seed"] == 9 for call in chat.call_args_list)
     assert all(row["parse_error"] == "request_error" for row in result["rows"])
     assert score_run(dataset, result)["metrics"]["request_error_count"] == 32
 

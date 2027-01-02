@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02
+
+- Expose temperature and seed for graph benchmark runs. Add repeated-run summaries with model/runtime checks, paired source-group intervals, efficiency variation, and answer stability. Record inference settings in comparison reports.
+
 ## 2027-01-01
 
 - Add temperature and seed controls for local retrieval runs, plus a repeated-run summary with source-group and seed bootstrap intervals and answer-stability measures.

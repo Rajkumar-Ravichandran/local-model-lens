@@ -30,7 +30,9 @@ def render_html(report: dict[str, Any]) -> str:
     inference_text = (
         f"Thinking: {inference.get('thinking_mode', 'unknown')} · "
         f"output cap: {inference.get('max_output_tokens', 'unknown')} tokens · "
-        f"context: {inference.get('context_length', 'unknown')} tokens"
+        f"context: {inference.get('context_length', 'unknown')} tokens · "
+        f"temperature: {inference.get('temperature', 'unknown')} · "
+        f"seed: {inference.get('seed', 'unknown')}"
     )
     rows = []
     for title, key, fmt in (

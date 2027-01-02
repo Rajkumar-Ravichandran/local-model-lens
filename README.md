@@ -32,9 +32,9 @@ The default dataset has 80 development groups and 80 held-out evaluation groups.
 
 ## Run local models
 
-The default endpoint is `http://127.0.0.1:11434`. The runner accepts only loopback HTTP endpoints, does not follow redirects, and reads model digest and runtime version before it starts. It sends a fixed prompt and decoding configuration. It does not retry failed calls.
+The default endpoint is `http://127.0.0.1:11434`. The runner accepts only loopback HTTP endpoints, does not follow redirects, and reads model digest and runtime version before it starts. It records temperature (default `0`) and seed (default `20270101`) with each run. It does not retry failed calls.
 
-The default `--think-mode disabled` setting asks Ollama not to return a separate thinking trace. It does not prove that the model did no internal reasoning. The tool never saves thinking traces. Use `--think-mode enabled` to request them. Thinking tokens count against the output cap, so a short cap can stop the model before its final JSON answer. Use `--think-mode automatic` to let Ollama apply the model default. The runner sets the same 4,096-token context for both models. It records the thinking mode, output cap, and context length. See [Ollama thinking controls](https://docs.ollama.com/capabilities/thinking).
+The default `--think-mode disabled` setting asks Ollama not to return a separate thinking trace. It does not prove that the model did no internal reasoning. The tool never saves thinking traces. Use `--think-mode enabled` to request them. Thinking tokens count against the output cap, so a short cap can stop the model before its final JSON answer. Use `--think-mode automatic` to let Ollama apply the model default. The runner sets the same 4,096-token context for both models. It records the thinking mode, output cap, context length, temperature, and seed. See [Ollama thinking controls](https://docs.ollama.com/capabilities/thinking).
 
 ```bash
 uv run local-model-lens run \
@@ -73,6 +73,18 @@ uv run local-model-lens compare \
 ```
 
 Use the exact model name shown by `ollama list` if it differs. The run records the model digest, reported quantization, runtime version, Python version, device platform, decoding limit, warm-up count, dataset digest, response hashes, per-request timings, and bounded answer fields. It does not save complete model responses or prompts.
+
+Use different seeds to measure run-to-run variation for one model. Keep the model digest, runtime, dataset, split, temperature, and other inference settings fixed. The summary uses a two-way bootstrap over seeds and paired source groups. It reports each run, quality intervals, efficiency variation, and normalized answer agreement.
+
+```bash
+uv run local-model-lens run --data artifacts/graph-branch-data --model qwen3.5:4b --split eval \
+  --seed 11 --temperature 0 --out artifacts/qwen-seed-11.json
+uv run local-model-lens run --data artifacts/graph-branch-data --model qwen3.5:4b --split eval \
+  --seed 22 --temperature 0 --out artifacts/qwen-seed-22.json
+uv run local-model-lens run-replicates --data artifacts/graph-branch-data \
+  --run artifacts/qwen-seed-11.json --run artifacts/qwen-seed-22.json \
+  --out artifacts/qwen-replicates.json
+```
 
 ## Offline check
 
