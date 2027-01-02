@@ -3,6 +3,7 @@
 ## 2027-01-02
 
 - Expose temperature and seed for graph benchmark runs. Add repeated-run summaries with model/runtime checks, paired source-group intervals, efficiency variation, and answer stability. Record inference settings in comparison reports.
+- Repeat the held-out graph benchmark for Qwen 3.5 4B and Marlin 4B with two additional seeds each. Save per-run records, bootstrap summaries, and measured limits.
 
 ## 2027-01-01
 

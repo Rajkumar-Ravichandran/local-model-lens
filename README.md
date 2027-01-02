@@ -160,6 +160,8 @@ Qwen total accuracy was 5.63 percentage points higher (paired 95% source-group b
 
 Open the [standalone HTML report](results/2027-01-01/qwen-vs-marlin.html), [comparison JSON](results/2027-01-01/comparison.json), [Qwen run](results/2027-01-01/qwen35-4b-run.json), or [Marlin run](results/2027-01-01/marlin-4b-run.json). The report includes model digests, the dataset digest, per-difficulty results, and limitations. Regenerate the dataset with the documented default seed before replay.
 
+The [three-seed repeat study](results/2027-01-02/graph-replicates/RESULTS.md) adds two seeded runs per model and reports run-to-run variation. It includes the original run as seed `20270101` because its recorded model digest and runtime match the new runs.
+
 ## Interpretation
 
 The comparison interval resamples complete source groups, so the answerable and missing-step questions stay paired. The report also shows answerable accuracy by path depth and dead-end branch count. Accuracy, latency, output-token counts, and memory are separate measures. A single run on one device is descriptive. Runtime-reported timing and memory values are not independent hardware measurements. Different model templates and quantization can limit a direct comparison. The report shows these limits and does not combine measurements into one score.
